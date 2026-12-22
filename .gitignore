@@ -1,0 +1,14 @@
+# No subir nunca datos ni archivos locales:
+
+# Log de PuTTY (contiene resultados de consultas = datos de RRHH)
+sesion.log
+*.log
+
+# Exportaciones a CSV
+*.csv
+
+# Varios de Windows / editores
+Thumbs.db
+desktop.ini
+.vscode/
+node_modules/
