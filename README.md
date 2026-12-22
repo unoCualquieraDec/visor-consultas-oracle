@@ -1,4 +1,4 @@
-# Visor de consultas Oracle
+# VCO · Visor de Consultas Oracle
 
 Herramienta local de **solo lectura** para ver en el navegador, en una tabla ordenada, los resultados que Oracle devuelve por PuTTY.
 
@@ -8,8 +8,8 @@ Las consultas se siguen lanzando en PuTTY igual que siempre; lo único nuevo es 
 
 1. Lanzas la consulta en PuTTY, como siempre.
 2. PuTTY guarda lo que sale en pantalla en un archivo de tu PC (`sesion.log`).
-3. El programa (`servidor.js`) lee ese archivo, muestra el resultado en la web y vacía el log.
-4. La web se actualiza sola. Solo se guarda el último resultado.
+3. El programa (`servidor.js`) lee ese archivo y muestra el resultado en la web.
+4. La web se actualiza sola. Solo se muestra el último resultado.
 
 ## Requisitos
 
@@ -32,11 +32,11 @@ Las consultas se siguen lanzando en PuTTY igual que siempre; lo único nuevo es 
      - Marca **Flush log file frequently**.
    - Vuelve a **Session** y pulsa **Save**.
 
-> El programa busca el `sesion.log` en su propia carpeta, así que no hay que editar nada: basta con que PuTTY escriba el log ahí.
+> No hay que editar `servidor.js`: busca el `sesion.log` en su propia carpeta. Basta con que PuTTY escriba el log ahí.
 
 ## Uso diario
 
-1. Doble clic en `arrancar.bat`. Se abre una ventana negra (`Visor en marcha`) y, a los 2 segundos, el navegador en `http://localhost:4000`.
+1. Doble clic en `arrancar.bat`. Se abre una ventana negra (`VCO en marcha`) y, a los 2 segundos, el navegador en `http://localhost:4000`.
 2. Conéctate con PuTTY y entra en `sql`.
 3. Una vez dentro, pega estas tres líneas (preparan la salida):
    ```
@@ -44,9 +44,25 @@ Las consultas se siguen lanzando en PuTTY igual que siempre; lo único nuevo es 
    SET FEEDBACK OFF
    SET PAGESIZE 50000
    ```
-4. Lanza tus consultas. El resultado aparece solo en la web, en una tabla donde puedes **buscar** (recuadro superior) y **ordenar** (pulsando en las cabeceras).
-5. Con **Descargar CSV** guardas lo que ves (en columnas, listo para Excel).
-6. Al terminar, cierra la ventana negra y PuTTY.
+4. Lanza tus consultas. El resultado aparece solo en la web.
+5. Al terminar, cierra la ventana negra y PuTTY.
+
+## Qué puedes hacer en la web
+
+- **Buscar** en la tabla (filtra las filas al escribir).
+- **Ordenar** pulsando en las cabeceras.
+- **Descargar CSV** (se abre en columnas en Excel).
+- **Copiar para Excel**: copia la tabla al portapapeles para pegarla directa.
+- **Ver consulta**: muestra el `SELECT` que lanzaste.
+- **Historial**: los últimos `SELECT` lanzados (solo el texto).
+- **Paginar**: opcional, de 200 en 200 (apagado por defecto).
+- **Limpiar**: vacía la vista.
+- **Modo oscuro**: botón arriba a la derecha.
+
+## Resultados grandes
+
+- Si una consulta trae más de **2.000 filas**, la web muestra las primeras 2.000 (para no colgarse) y **guarda el resultado completo** en un archivo `consulta_fecha_hora.csv` en la carpeta, con un aviso de dónde está.
+- Descargar CSV y Copiar para Excel incluyen **todas** las filas (respetando el buscador), no solo la página que ves.
 
 ## Recordatorios
 
@@ -54,8 +70,7 @@ Las consultas se siguen lanzando en PuTTY igual que siempre; lo único nuevo es 
 - Todo esto **solo lee**; no toca el servidor ni Oracle.
 - La web solo existe en tu PC; no está publicada.
 - `sesion.log` lo crea PuTTY solo al conectarte (la carpeta sí debe existir antes).
-- Solo se guarda el último resultado: cada consulta nueva sustituye a la anterior y el log se vacía.
-- El CSV descargado **sí** queda en tu disco: guárdalo donde corresponda y bórralo cuando no lo necesites.
+- Los CSV grandes **quedan guardados** en la carpeta: guárdalos donde corresponda y bórralos cuando no los necesites.
 
 ## Nota de seguridad
 
