@@ -23,7 +23,7 @@ const POLL_MS  = 800;         // cada cuánto revisa el archivo
 const MUESTRA    = 2000;      // filas que se muestran en la web; si hay más, el completo va a un CSV
 const MAX_FILAS  = 500000;    // tope de seguridad en memoria para el CSV completo
 const MAX_LECTURA = 200 * 1024 * 1024;  // tope de bytes a leer de golpe (protección)
-const VERSION  = "1.6";
+const VERSION  = "1.7";
 // ================================
 
 let estado = { headers: [], rows: [], numeric: [], consulta: "", mensaje: "", aviso: "", ts: 0 };
@@ -144,9 +144,8 @@ function analizar() {
     if (/^(ORA-|SP2-|PLS-|TNS-)/i.test(t)) { err = t; break; }
   }
 
-  const q = [];
-  for (let i = qStart; i <= qEnd; i++) q.push(lin[i].trim());
-  publicar([], [], q.join(" ").replace(/\s+/g, " ").trim(), err || "La consulta no devolvió resultados.");
+  const consulta = capturarConsulta(lin, qEnd + 1);
+  publicar([], [], consulta, err || "No se encontró ningún registro para esta consulta (0 filas).");
   vaciarBuffer();
 }
 
@@ -386,7 +385,8 @@ function draw(){
   var pager=document.getElementById("pager");
   if(!S.headers.length){
     var m=S.mensaje?S.mensaje:"Esperando la primera consulta…";
-    t.innerHTML="<tbody><tr><td class=empty>"+esc(m)+"</td></tr></tbody>";
+    var st=S.mensaje?" style='font-size:17px;font-weight:700;color:#b45309'":"";
+    t.innerHTML="<tbody><tr><td class=empty"+st+">"+(S.mensaje?"⚠ ":"")+esc(m)+"</td></tr></tbody>";
     document.getElementById("meta").innerHTML="";pager.style.display="none";return;
   }
   var fil=filtrar();
@@ -402,7 +402,7 @@ function draw(){
   for(var i=0;i<S.headers.length;i++){var ar=S.sortCol===i?(S.sortDir===1?"\\u25B2":"\\u25BC"):"";h+="<th onclick=sortBy("+i+")>"+esc(S.headers[i])+"<span class=a>"+ar+"</span><span class=i>"+(S.numeric[i]?"n\\u00famero":"texto")+"</span></th>";}
   h+="</tr></thead>";
   var b="<tbody>";
-  if(slice.length===0){b+="<tr><td class=empty colspan="+S.headers.length+">"+(S.rows.length===0?"La consulta no devolvió filas.":"Sin coincidencias.")+"</td></tr>";}
+  if(slice.length===0){b+="<tr><td class=empty colspan="+S.headers.length+">"+(S.rows.length===0?"<span style='font-size:17px;font-weight:700;color:#b45309'>⚠ No se encontró ningún registro (0 filas).</span>":"Sin coincidencias.")+"</td></tr>";}
   for(var r=0;r<slice.length;r++){var row=slice[r];b+="<tr>";
     for(var c=0;c<S.headers.length;c++){var v=row[c];if(v===undefined||v===""){b+="<td class=nul>(vac\\u00edo)</td>";}else if(S.numeric[c]){b+="<td class=num>"+esc(v)+"</td>";}else{b+="<td>"+esc(v)+"</td>";}}
     b+="</tr>";}
