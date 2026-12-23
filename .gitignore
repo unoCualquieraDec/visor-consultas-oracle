@@ -12,3 +12,6 @@ Thumbs.db
 desktop.ini
 .vscode/
 node_modules/
+
+# Histórico de consultas (contiene identificadores en los WHERE)
+historial-consultas.txt

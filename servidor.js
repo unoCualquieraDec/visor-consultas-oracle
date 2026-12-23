@@ -18,12 +18,13 @@ const path = require("path");
 // El log se busca junto a este programa (en la misma carpeta que servidor.js).
 // Configura PuTTY para escribir su log en ESA carpeta, con el nombre sesion.log.
 const LOG_FILE = path.join(__dirname, "sesion.log");
+const HIST_FILE = path.join(__dirname, "historial-consultas.txt");  // histórico persistente (solo el texto)
 const PORT     = 4000;        // puerto de la web (distinto del túnel)
 const POLL_MS  = 800;         // cada cuánto revisa el archivo
 const MUESTRA    = 2000;      // filas que se muestran en la web; si hay más, el completo va a un CSV
 const MAX_FILAS  = 500000;    // tope de seguridad en memoria para el CSV completo
 const MAX_LECTURA = 200 * 1024 * 1024;  // tope de bytes a leer de golpe (protección)
-const VERSION  = "1.8";
+const VERSION  = "1.9";
 // ================================
 
 let estado = { headers: [], rows: [], numeric: [], consulta: "", mensaje: "", aviso: "", tipo: "", ts: 0 };
@@ -91,6 +92,18 @@ function capturarConsulta(lin, antesDe) {
   let q = cmd.join(" ").replace(/\s+/g, " ").trim();
   if (q.length > 2000) q = q.slice(0, 2000) + "…";
   return q;
+}
+
+// histórico persistente de consultas (solo el texto). Se crea si no existe y se
+// conserva entre sesiones; cada consulta nueva se añade al final.
+let ultimaReg = "";
+function registrarConsulta(q) {
+  if (!q || q === ultimaReg) return;
+  ultimaReg = q;
+  const d = new Date();
+  const ts = d.getFullYear() + "-" + p2(d.getMonth()+1) + "-" + p2(d.getDate()) +
+             " " + p2(d.getHours()) + ":" + p2(d.getMinutes()) + ":" + p2(d.getSeconds());
+  try { fs.appendFileSync(HIST_FILE, "[" + ts + "] " + q + "\r\n"); } catch (e) {}
 }
 
 function vaciarBuffer() {
@@ -196,6 +209,7 @@ function publicar(headers, rows, consulta, mensaje, aviso, tipo){
   const firma = firmaDe(headers, rows, consulta, mensaje, aviso) + "§" + tipo;
   if (firma === ultimaFirma) return;
   ultimaFirma = firma;
+  registrarConsulta(consulta);
   const numeric = [];
   for (let c = 0; c < headers.length; c++) {
     let all = true, any = false;
@@ -300,6 +314,7 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
   res.end(PAGE);
 });
+try { if (!fs.existsSync(HIST_FILE)) fs.writeFileSync(HIST_FILE, "# Historico de consultas - VCO (solo el texto de las consultas, sin datos)\r\n\r\n"); } catch (e) {}
 server.listen(PORT, "127.0.0.1", () => {
   console.log("VCO en marcha: http://localhost:" + PORT + "  (version " + VERSION + ")");
   console.log("Vigilando: " + LOG_FILE);
