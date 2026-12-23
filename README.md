@@ -41,7 +41,7 @@ Las consultas se siguen lanzando en PuTTY igual que siempre; lo único nuevo es 
 3. Una vez dentro, pega estas tres líneas (preparan la salida):
    ```
    SET MARKUP CSV ON
-   SET FEEDBACK OFF
+   SET FEEDBACK ON
    SET PAGESIZE 50000
    ```
 4. Lanza tus consultas. El resultado aparece solo en la web.
@@ -63,6 +63,15 @@ Las consultas se siguen lanzando en PuTTY igual que siempre; lo único nuevo es 
 
 - Si una consulta trae más de **2.000 filas**, la web muestra las primeras 2.000 (para no colgarse) y **guarda el resultado completo** en un archivo `consulta_fecha_hora.csv` en la carpeta, con un aviso de dónde está.
 - Descargar CSV y Copiar para Excel incluyen **todas** las filas (respetando el buscador), no solo la página que ves.
+
+## Avisos de operaciones y errores
+
+- Si una consulta no devuelve nada, sale un aviso claro: **"No se encontró ningún registro (0 filas)"**.
+- Si lanzas un `UPDATE`, `DELETE` o `COMMIT`, el visor muestra la confirmación de Oracle en verde (p. ej. "5 rows updated.", "Commit complete.").
+- Si Oracle da un error (`ORA-...`), sale en rojo.
+- Para que aparezcan estos mensajes, en los `SET` iniciales usa `SET FEEDBACK ON` (no `OFF`).
+
+> Recuerda: esta herramienta se pensó para **consultar** (solo lectura). Un `UPDATE`/`DELETE`/`COMMIT` modifica datos de producción y no se puede deshacer; hazlo con cuidado y, a ser posible, con una cuenta adecuada y no la compartida de administración.
 
 ## Recordatorios
 

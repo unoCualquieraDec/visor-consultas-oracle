@@ -23,10 +23,10 @@ const POLL_MS  = 800;         // cada cuánto revisa el archivo
 const MUESTRA    = 2000;      // filas que se muestran en la web; si hay más, el completo va a un CSV
 const MAX_FILAS  = 500000;    // tope de seguridad en memoria para el CSV completo
 const MAX_LECTURA = 200 * 1024 * 1024;  // tope de bytes a leer de golpe (protección)
-const VERSION  = "1.7";
+const VERSION  = "1.8";
 // ================================
 
-let estado = { headers: [], rows: [], numeric: [], consulta: "", mensaje: "", aviso: "", ts: 0 };
+let estado = { headers: [], rows: [], numeric: [], consulta: "", mensaje: "", aviso: "", tipo: "", ts: 0 };
 let procesado = 0;        // bytes ya leídos
 let buffer = "";          // texto pendiente de analizar
 let ultimaEscritura = 0;  // última vez que PuTTY escribió algo nuevo
@@ -85,7 +85,7 @@ function capturarConsulta(lin, antesDe) {
     if (t === "" || /^(SET|DEFINE|COLUMN)\b/i.test(t) || csvLinea(t)) break;
     if (t.length > 5000) break;            // línea descomunal: no puede ser la consulta
     cmd.unshift(t);
-    if (/^(SELECT|WITH)\b/i.test(t)) break;
+    if (/^(SELECT|WITH|UPDATE|DELETE|INSERT|MERGE|COMMIT|ROLLBACK|ALTER|CREATE|DROP|TRUNCATE|GRANT|REVOKE)\b/i.test(t)) break;
     j--; pasos++;
   }
   let q = cmd.join(" ").replace(/\s+/g, " ").trim();
@@ -124,28 +124,42 @@ function analizar() {
     return;
   }
 
-  // 2) No hay tabla. ¿Una consulta que terminó sin resultados o con error?
-  let qStart = -1;
-  for (let i = lin.length - 1; i >= 0; i--) {
-    if (/^(SELECT|WITH)\b/i.test(lin[i].trim())) { qStart = i; break; }
+  // 2) No hay tabla: SELECT sin filas, un DML (DELETE/UPDATE/INSERT/COMMIT) o un error.
+  // La última sentencia es el último prompt "SQL>" seguido de un verbo (así no
+  // confundimos la salida como "Commit complete." con un comando COMMIT).
+  const VERBOS = "SELECT|WITH|UPDATE|DELETE|INSERT|MERGE|COMMIT|ROLLBACK|ALTER|CREATE|DROP|TRUNCATE|GRANT|REVOKE";
+  const reCmd = new RegExp("SQL>\\s*((?:" + VERBOS + ")\\b.*)$", "i");
+  let qStart = -1, cmdText = "";
+  for (let i = raw.length - 1; i >= 0; i--) {
+    const m = raw[i].match(reCmd);
+    if (m) { qStart = i; cmdText = m[1].trim(); break; }
   }
   if (qStart === -1) return;
 
-  let qEnd = qStart;
-  for (let i = qStart; i < lin.length; i++) { qEnd = i; if (/;\s*$/.test(lin[i].trim())) break; }
+  // tiene que haber un prompt DESPUÉS (señal de que la sentencia terminó)
+  let nextPrompt = -1;
+  for (let i = qStart + 1; i < raw.length; i++) { if (raw[i].indexOf("SQL>") !== -1) { nextPrompt = i; break; } }
+  if (nextPrompt === -1) return;
 
-  let cerrado = false;
-  for (let i = qEnd + 1; i < raw.length; i++) if (raw[i].indexOf("SQL>") !== -1) { cerrado = true; break; }
-  if (!cerrado) return;
-
-  let err = "";
-  for (let i = qEnd + 1; i < lin.length; i++) {
+  // mensaje de estado (DML / commit / DDL) o de error entre la sentencia y el siguiente prompt
+  let msg = "", tipo = "vacio";
+  for (let i = qStart + 1; i < nextPrompt; i++) {
     const t = lin[i].trim();
-    if (/^(ORA-|SP2-|PLS-|TNS-)/i.test(t)) { err = t; break; }
+    if (t === "") continue;
+    if (/^(ORA-|SP2-|PLS-|TNS-)/i.test(t)) { msg = t; tipo = "error"; break; }
+    if (/\brows?\s+(deleted|updated|inserted|merged)\b/i.test(t) ||
+        /\brows?\s+created\b/i.test(t) ||
+        /^commit complete/i.test(t) || /^rollback complete/i.test(t) ||
+        /^(table|view|index|sequence|synonym|trigger|procedure|function|package|user|role)\s+(created|altered|dropped)/i.test(t)) {
+      msg = t; tipo = "ok"; break;
+    }
+    if (/^no rows selected/i.test(t)) break;   // SELECT sin filas -> mensaje por defecto
   }
 
-  const consulta = capturarConsulta(lin, qEnd + 1);
-  publicar([], [], consulta, err || "No se encontró ningún registro para esta consulta (0 filas).");
+  const mensaje = tipo === "error" ? ("Error de Oracle: " + msg)
+                : tipo === "ok"    ? msg
+                : "No se encontró ningún registro para esta consulta (0 filas).";
+  publicar([], [], cmdText, mensaje, "", tipo);
   vaciarBuffer();
 }
 
@@ -176,10 +190,10 @@ function firmaDe(headers, rows, consulta, mensaje, aviso){
   return headers.join("\u0001") + "§" + rows.length + "§" + r0 + "§" + rN +
          "§" + (consulta || "") + "§" + (mensaje || "") + "§" + (aviso || "");
 }
-function publicar(headers, rows, consulta, mensaje, aviso){
+function publicar(headers, rows, consulta, mensaje, aviso, tipo){
   consulta = consulta || ""; if (consulta.length > 4000) consulta = consulta.slice(0, 4000) + "…";
-  mensaje = mensaje || ""; aviso = aviso || "";
-  const firma = firmaDe(headers, rows, consulta, mensaje, aviso);
+  mensaje = mensaje || ""; aviso = aviso || ""; tipo = tipo || "";
+  const firma = firmaDe(headers, rows, consulta, mensaje, aviso) + "§" + tipo;
   if (firma === ultimaFirma) return;
   ultimaFirma = firma;
   const numeric = [];
@@ -193,7 +207,7 @@ function publicar(headers, rows, consulta, mensaje, aviso){
     }
     numeric[c] = any && all;
   }
-  estado = { headers, rows, numeric, consulta: consulta || "", mensaje: mensaje || "", aviso: aviso || "", ts: Date.now() };
+  estado = { headers, rows, numeric, consulta, mensaje, aviso, tipo, ts: Date.now() };
 }
 function p2(n){ return (n < 10 ? "0" : "") + n; }
 function campoCSVsrv(v, q){
@@ -264,7 +278,7 @@ const server = http.createServer((req, res) => {
     try {
       cuerpo = JSON.stringify({
         headers: estado.headers, rows: estado.rows, numeric: estado.numeric,
-        consulta: estado.consulta, mensaje: estado.mensaje, aviso: estado.aviso, ts: estado.ts,
+        consulta: estado.consulta, mensaje: estado.mensaje, aviso: estado.aviso, tipo: estado.tipo, ts: estado.ts,
         version: VERSION, escritura: ultimaEscritura, logExiste: fs.existsSync(LOG_FILE)
       });
     } catch (e) {
@@ -369,7 +383,7 @@ footer{padding:10px 16px;font-size:12px;color:var(--muted);border-top:1px solid 
 <footer>VCO · Visor de Consultas Oracle · versión <span id="ver">?</span> — herramienta local de solo lectura</footer>
 <div id="toast"></div>
 <script>
-var S={headers:[],rows:[],numeric:[],consulta:"",mensaje:"",aviso:"",ts:0,sortCol:-1,sortDir:1,page:0,pageSize:200,hist:[],paginar:false};
+var S={headers:[],rows:[],numeric:[],consulta:"",mensaje:"",aviso:"",tipo:"",ts:0,sortCol:-1,sortDir:1,page:0,pageSize:200,hist:[],paginar:false};
 try{S.hist=JSON.parse(localStorage.getItem("vco-hist")||"[]");}catch(e){S.hist=[];}
 S.paginar=(localStorage.getItem("vco-pag")==="1");
 if(localStorage.getItem("vco-dark")==="1"){document.body.classList.add("dark");}
@@ -385,8 +399,10 @@ function draw(){
   var pager=document.getElementById("pager");
   if(!S.headers.length){
     var m=S.mensaje?S.mensaje:"Esperando la primera consulta…";
-    var st=S.mensaje?" style='font-size:17px;font-weight:700;color:#b45309'":"";
-    t.innerHTML="<tbody><tr><td class=empty"+st+">"+(S.mensaje?"⚠ ":"")+esc(m)+"</td></tr></tbody>";
+    var col=S.tipo==="ok"?"#15803d":(S.tipo==="error"?"#b91c1c":"#b45309");
+    var ico=S.tipo==="ok"?"✔ ":(S.tipo==="error"?"✖ ":"⚠ ");
+    var st=S.mensaje?(" style='font-size:17px;font-weight:700;color:"+col+"'"):"";
+    t.innerHTML="<tbody><tr><td class=empty"+st+">"+(S.mensaje?ico:"")+esc(m)+"</td></tr></tbody>";
     document.getElementById("meta").innerHTML="";pager.style.display="none";return;
   }
   var fil=filtrar();
@@ -444,7 +460,7 @@ function toggleHist(){var b=document.getElementById("histbox");var o=(b.style.di
 function pintarHist(){var b=document.getElementById("histbox");if(!S.hist.length){b.innerHTML="<div class=sub>Sin consultas todavía.</div>";return;}var h="";for(var i=0;i<S.hist.length;i++){h+="<div onclick='alPortapapeles("+JSON.stringify(JSON.stringify(S.hist[i].q))+")' title='clic para copiar'><span class=h-t>"+S.hist[i].t+"</span><br>"+esc(S.hist[i].q)+"</div>";}b.innerHTML=h;}
 function addHist(q){if(!q)return;if(S.hist.length&&S.hist[0].q===q)return;S.hist.unshift({q:q,t:hora(Date.now())});if(S.hist.length>15)S.hist=S.hist.slice(0,15);try{localStorage.setItem("vco-hist",JSON.stringify(S.hist));}catch(e){}if(document.getElementById("histbox").style.display!=="none")pintarHist();}
 
-function limpiar(){S.headers=[];S.rows=[];S.numeric=[];S.mensaje="";S.consulta="";S.aviso="";S.page=0;draw();document.getElementById("qbox").textContent="";document.getElementById("tiempos").textContent="";document.getElementById("aviso").style.display="none";}
+function limpiar(){S.headers=[];S.rows=[];S.numeric=[];S.mensaje="";S.consulta="";S.aviso="";S.tipo="";S.page=0;draw();document.getElementById("qbox").textContent="";document.getElementById("tiempos").textContent="";document.getElementById("aviso").style.display="none";}
 
 function toggleDark(){var d=document.body.classList.toggle("dark");localStorage.setItem("vco-dark",d?"1":"0");document.getElementById("darkbtn").textContent=d?"☀️ Claro":"🌙 Oscuro";}
 
@@ -455,7 +471,7 @@ function poll(){fetch("/ultimo").then(function(r){return r.json();}).then(functi
   document.getElementById("dot").className="dot on";document.getElementById("status").textContent="conectado";
   document.getElementById("ver").textContent=d.version||"?";
   if(d.ts&&d.ts!==S.ts){
-    S.headers=d.headers;S.rows=d.rows;S.numeric=d.numeric;S.consulta=d.consulta||"";S.mensaje=d.mensaje||"";S.aviso=d.aviso||"";S.ts=d.ts;S.sortCol=-1;S.page=0;draw();
+    S.headers=d.headers;S.rows=d.rows;S.numeric=d.numeric;S.consulta=d.consulta||"";S.mensaje=d.mensaje||"";S.aviso=d.aviso||"";S.tipo=d.tipo||"";S.ts=d.ts;S.sortCol=-1;S.page=0;draw();
     document.getElementById("qbox").textContent=S.consulta||"(consulta no disponible)";
     var av=document.getElementById("aviso");if(S.aviso){av.textContent="⚠ "+S.aviso;av.style.display="block";}else{av.style.display="none";}
     document.getElementById("tiempos").textContent="Última actualización: "+hora(d.ts)+"   ·   PuTTY escribió por última vez: "+hora(d.escritura)+(d.logExiste?"":"   ·   ⚠ no se encuentra el log");
