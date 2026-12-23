@@ -24,7 +24,7 @@ const POLL_MS  = 800;         // cada cuánto revisa el archivo
 const MUESTRA    = 2000;      // filas que se muestran en la web; si hay más, el completo va a un CSV
 const MAX_FILAS  = 500000;    // tope de seguridad en memoria para el CSV completo
 const MAX_LECTURA = 200 * 1024 * 1024;  // tope de bytes a leer de golpe (protección)
-const VERSION  = "1.9";
+const VERSION  = "2.0";
 // ================================
 
 let estado = { headers: [], rows: [], numeric: [], consulta: "", mensaje: "", aviso: "", tipo: "", ts: 0 };
@@ -381,12 +381,22 @@ footer{padding:10px 16px;font-size:12px;color:var(--muted);border-top:1px solid 
     <button class="btn2" onclick="toggleQuery()" id="qbtn">Ver consulta</button>
     <button class="btn2" onclick="toggleHist()" id="histbtn">Historial</button>
     <button class="btn2" onclick="togglePaginar()" id="pagbtn">Paginar: no</button>
+    <button class="btn2" onclick="togglePrep()" id="prepbtn">Preparar consulta</button>
     <button class="btn2" onclick="limpiar()">Limpiar</button>
     <span id="meta"></span>
   </div>
   <div id="aviso" style="display:none;margin:0 0 10px;padding:8px 12px;background:#fde68a;color:#7a5900;border-radius:6px;font-size:13px;font-weight:600"></div>
   <pre id="qbox" style="display:none"></pre>
   <div id="histbox" style="display:none"></div>
+  <div id="prepbox" style="display:none;margin:0 0 10px;padding:10px 12px;background:var(--panel);border:1px solid var(--border2);border-radius:6px">
+    <div style="font-size:12px;color:var(--muted);margin-bottom:6px">Escribe la consulta como quieras (varias líneas). El botón la pasa a <b>una sola línea</b> y la copia, lista para pegar en PuTTY.</div>
+    <textarea id="preptxt" style="width:100%;min-height:90px;resize:vertical;font-family:Consolas,monospace;font-size:13px;padding:8px;border:1px solid var(--border2);border-radius:5px;background:var(--panel);color:var(--text)" placeholder="SELECT *&#10;FROM zy00&#10;WHERE matcle = 'X';"></textarea>
+    <div style="margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <button class="btn" onclick="copiarUnaLinea()">Convertir a una línea y copiar</button>
+      <button class="btn2" onclick="document.getElementById(&quot;preptxt&quot;).value=&quot;&quot;;document.getElementById(&quot;prepout&quot;).textContent=&quot;&quot;;">Vaciar</button>
+    </div>
+    <div id="prepout" style="margin-top:6px;font-family:Consolas,monospace;font-size:12px;color:var(--muted);white-space:pre-wrap;word-break:break-word"></div>
+  </div>
   <div class="sub" id="tiempos" style="margin-bottom:8px"></div>
   <div class="shell"><table id="grid"><tbody><tr><td class="empty">Esperando la primera consulta…</td></tr></tbody></table></div>
   <div class="pager" id="pager" style="display:none">
@@ -462,13 +472,15 @@ function descargarCSV(){
 function copiarExcel(){
   if(!S.headers.length){aviso("No hay datos que copiar");return;}
   var txt=tabla("\\t").join("\\r\\n");
-  alPortapapeles(txt);
+  alPortapapeles(txt,"Copiado: ya puedes pegar en Excel");
 }
-function alPortapapeles(t){
-  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){aviso("Copiado: ya puedes pegar en Excel");},function(){copiaFallback(t);});}
-  else copiaFallback(t);
+function alPortapapeles(t,m){m=m||"Copiado";
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){aviso(m);},function(){copiaFallback(t,m);});}
+  else copiaFallback(t,m);
 }
-function copiaFallback(t){var ta=document.createElement("textarea");ta.value=t;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");aviso("Copiado: ya puedes pegar en Excel");}catch(e){aviso("No se pudo copiar");}document.body.removeChild(ta);}
+function copiaFallback(t,m){var ta=document.createElement("textarea");ta.value=t;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");aviso(m||"Copiado");}catch(e){aviso("No se pudo copiar");}document.body.removeChild(ta);}
+function togglePrep(){var b=document.getElementById("prepbox");var o=(b.style.display==="none"||b.style.display==="");b.style.display=o?"block":"none";document.getElementById("prepbtn").textContent=o?"Ocultar preparar":"Preparar consulta";if(o)document.getElementById("preptxt").focus();}
+function copiarUnaLinea(){var t=(document.getElementById("preptxt").value||"").replace(/\\s+/g," ").trim();if(!t){aviso("Escribe una consulta primero");return;}document.getElementById("prepout").textContent=t;alPortapapeles(t,"Consulta copiada en una línea");}
 
 function toggleQuery(){var b=document.getElementById("qbox");var o=(b.style.display==="none"||b.style.display==="");b.style.display=o?"block":"none";document.getElementById("qbtn").textContent=o?"Ocultar consulta":"Ver consulta";}
 function toggleHist(){var b=document.getElementById("histbox");var o=(b.style.display==="none"||b.style.display==="");b.style.display=o?"block":"none";document.getElementById("histbtn").textContent=o?"Ocultar historial":"Historial";if(o)pintarHist();}
