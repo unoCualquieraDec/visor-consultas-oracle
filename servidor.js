@@ -23,7 +23,7 @@ const POLL_MS  = 800;         // cada cuánto revisa el archivo
 const MUESTRA    = 2000;      // filas que se muestran en la web; si hay más, el completo va a un CSV
 const MAX_FILAS  = 500000;    // tope de seguridad en memoria para el CSV completo
 const MAX_LECTURA = 200 * 1024 * 1024;  // tope de bytes a leer de golpe (protección)
-const VERSION  = "1.5";
+const VERSION  = "1.6";
 // ================================
 
 let estado = { headers: [], rows: [], numeric: [], consulta: "", mensaje: "", aviso: "", ts: 0 };
@@ -72,7 +72,7 @@ function csvLinea(t){
   if (/^\d+\s+rows?\s+selected/i.test(t)) return false;
   if (/^"[^"]*"(\s*,\s*"[^"]*")*$/.test(t)) return true;            // campos todos entre comillas
   if (t.indexOf('"') !== -1 && t.indexOf(',') !== -1) return true;  // mezcla de texto y números
-  if (/^-?[\d.,]+$/.test(t) && t.indexOf(',') !== -1) return true;  // fila solo numérica
+  if (/^-?[\d.,]+$/.test(t) && /\d/.test(t)) return true;          // fila solo numérica (p.ej. un COUNT)
   return false;
 }
 
